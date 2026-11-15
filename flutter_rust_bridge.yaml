@@ -2,3 +2,5 @@ rust_input: crate::api
 rust_root: rust/
 dart_output: lib/src/rust
 wasm_bindgen_name: c2pa_view_bindgen
+# Keep the hand-owned conditional module declaration during regeneration.
+add_mod_to_lib: false
