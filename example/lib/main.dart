@@ -1,4 +1,5 @@
 import 'package:c2pa_view/c2pa_view.dart';
+import 'package:c2pa_view/core/bridge/standalone_c2pa_backend.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:mime/mime.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installC2paBackend(const StandaloneC2paBackend.strictTrust());
   String? initError;
   try {
     await RustLib.init().timeout(
@@ -27,8 +29,8 @@ Future<void> main() async {
     );
     if (!ok) {
       trustListError =
-          'Trust list unavailable. Verification will fall back to the '
-          'c2pa-rs defaults; certificates will report as `untrusted`.';
+          'Trust lists are unavailable. Verification is paused until the '
+          'C2PA CA and TSA trust lists can be loaded.';
     }
   } catch (e, st) {
     trustListError = e.toString();
@@ -251,15 +253,16 @@ class _TrustListBanner extends StatelessWidget {
     if (error == null && service.isAvailable) {
       return const SizedBox.shrink();
     }
-    final color =
-        error != null ? Colors.orange.shade100 : Colors.blue.shade100;
-    final textColor =
-        error != null ? Colors.orange.shade900 : Colors.blue.shade900;
-    final title =
-        error != null ? 'Trust list unavailable' : 'Trust list loading';
-    final body = error ??
-        'Verification is using the c2pa-rs defaults until the C2PA CA and '
-            'TSA trust lists finish loading.';
+    final color = error != null ? Colors.orange.shade100 : Colors.blue.shade100;
+    final textColor = error != null
+        ? Colors.orange.shade900
+        : Colors.blue.shade900;
+    final title = error != null
+        ? 'Trust list unavailable'
+        : 'Trust list loading';
+    final body =
+        error ??
+        'Verification is paused until the C2PA CA and TSA trust lists finish loading.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16.0),
@@ -428,22 +431,35 @@ class _ManifestViewScaffold extends StatelessWidget {
         children: [
           if (initError != null) RustInitErrorBanner(message: initError!),
           _TrustListBanner(service: trustList, error: trustListError),
-          Expanded(
-            child: FutureBuilder<ManifestStore?>(
-              future: ManifestStore.fromBytes(
-                fileBytes,
-                mimeType,
-                trustAnchorsPem: trustList.trustAnchorsPem,
-                timestampTrustAnchorsPem: trustList.timestampTrustAnchorsPem,
+          if (!trustList.isAvailable)
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'Verification unavailable: trust lists could not be loaded.',
+                ),
               ),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                return _buildBody(context, snapshot.data, mimeType);
-              },
+            )
+          else
+            Expanded(
+              child: FutureBuilder<ManifestStore?>(
+                future: ManifestStore.fromBytes(
+                  fileBytes,
+                  mimeType,
+                  trustAnchorsPem: trustList
+                      .requireTrustMaterial()
+                      .trustAnchorsPem,
+                  timestampTrustAnchorsPem: trustList
+                      .requireTrustMaterial()
+                      .timestampTrustAnchorsPem,
+                ),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return _buildBody(context, snapshot.data, mimeType);
+                },
+              ),
             ),
-          ),
         ],
       ),
     );

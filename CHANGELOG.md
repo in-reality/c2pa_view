@@ -1,3 +1,18 @@
+## Unreleased
+
+- Add `TrustListService.requireTrustMaterial()` and
+  `StandaloneC2paBackend.strictTrust()` for explicit fail-closed verification.
+  Strict mode rejects every supplied empty/whitespace purpose, including mixed
+  inputs, and refuses omitted trust material.
+- Preserve legacy nullable getters and the default standalone constructor.
+  Missing/empty trust in this compatibility mode does not establish trust;
+  migrate required-policy hosts using the README guidance.
+- Pause bundled demo verification while trust lists are unavailable; avoid
+  synchronous build/initState exceptions and never silently replace required
+  trust with SDK defaults.
+- Record trust fetch/cache and bridge failures with structured diagnostics,
+  bound fetch time, and retain the last complete pair across failed refreshes.
+
 ## 1.0.0
 
 - **Breaking build requirement:** Flutter 3.44 or newer is required.

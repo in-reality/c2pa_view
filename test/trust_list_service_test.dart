@@ -66,6 +66,61 @@ void main() {
       expect(ok, isFalse);
       expect(service.isAvailable, isFalse);
       expect(service.trustAnchorsPem, isNull);
+      expect(service.timestampTrustAnchorsPem, isNull);
+      expect(
+        () => service.requireTrustMaterial(),
+        throwsA(isA<TrustListUnavailableException>()),
+      );
+      expect(
+        () => service.requireTrustMaterial(),
+        throwsA(isA<TrustListUnavailableException>()),
+      );
+    });
+
+    test(
+      'empty published bundles cannot enable anchorless validation',
+      () async {
+        final service = TrustListService(
+          httpClient: http_testing.MockClient(
+            (_) async => http.Response('', 200),
+          ),
+        );
+        expect(await service.initialize(), isFalse);
+        expect(service.isAvailable, isFalse);
+        expect(
+          () => service.requireTrustMaterial(),
+          throwsA(isA<TrustListUnavailableException>()),
+        );
+      },
+    );
+
+    test('unavailable lists recover after a later complete fetch', () async {
+      var offline = true;
+      final service = TrustListService(
+        httpClient: http_testing.MockClient((final request) async {
+          if (offline) {
+            throw const SocketException('offline');
+          }
+          return http.Response(
+            request.url.toString() == TrustListService.c2paTrustListUrl
+                ? _caPemBody
+                : _tsaPemBody,
+            200,
+          );
+        }),
+      );
+      expect(await service.initialize(), isFalse);
+      expect(
+        () => service.requireTrustMaterial(),
+        throwsA(isA<TrustListUnavailableException>()),
+      );
+      offline = false;
+      expect(await service.refresh(), isTrue);
+      expect(service.trustAnchorsPem, _caPemBody);
+      expect(
+        service.requireTrustMaterial().timestampTrustAnchorsPem,
+        _tsaPemBody,
+      );
     });
 
     test(

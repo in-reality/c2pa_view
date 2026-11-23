@@ -72,6 +72,47 @@ Future<void> main() async {
 }
 ```
 
+### Required trust versus legacy compatibility
+
+The default `StandaloneC2paBackend()` and nullable `TrustListService` getters
+retain their existing compatibility behavior. A null getter, an omitted bundle,
+or an empty bundle does **not** establish certificate trust. Legacy validation
+without configured material uses the SDK's default untrusted behavior and emits
+a diagnostic. This mode remains available for existing callers; it is not a
+substitute for successfully loading a required trust policy.
+
+Hosts that require the C2PA CA/TSA lists should use the explicit fail-closed API:
+
+```dart
+import 'package:c2pa_view/core/bridge/standalone_c2pa_backend.dart';
+
+// Select the backend before any facade validation/initialization.
+installC2paBackend(const StandaloneC2paBackend.strictTrust());
+final lists = TrustListService();
+if (!await lists.initialize()) {
+  // Render verification unavailable and offer a later retry. Do not validate.
+  return;
+}
+final trust = lists.requireTrustMaterial();
+final store = await ManifestStore.fromBytes(
+  bytes,
+  mimeType,
+  trustAnchorsPem: trust.trustAnchorsPem,
+  timestampTrustAnchorsPem: trust.timestampTrustAnchorsPem,
+);
+```
+
+`requireTrustMaterial()` returns a complete nonempty pair or throws
+`TrustListUnavailableException`. Strict mode refuses omitted trust and rejects
+**each** explicitly empty/whitespace manifest, TSA or allow-list bundle before
+accepting any other nonempty bundle. When a purpose is intentionally absent,
+pass `null` rather than an empty string; at least one configured purpose is
+required. It does not combine or substitute the purposes. The bundled example
+and testfiles app use this strict path and render unavailable trust without
+starting verification. Existing callers can migrate explicitly without a
+package-wide breaking change. A previously loaded complete pair remains usable
+when a later refresh fails.
+
 ### Loading a ManifestStore
 
 A `ManifestStore` is the root object containing all C2PA manifests found in a file. Create one from any source:

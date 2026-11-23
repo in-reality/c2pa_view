@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:c2pa_view/c2pa_view.dart';
+import 'package:c2pa_view/core/bridge/standalone_c2pa_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,23 @@ class TestCase {
   }
 }
 
+Future<({ManifestStore? store, Uint8List? bytes})> _fetchManifestAndBytes(
+  String url,
+  String format,
+  TrustListService trustList,
+) async {
+  final trust = trustList.requireTrustMaterial();
+  final response = await http.get(Uri.parse(url));
+  final bytes = Uint8List.fromList(response.bodyBytes);
+  final store = await ManifestStore.fromBytes(
+    response.bodyBytes,
+    format,
+    trustAnchorsPem: trust.trustAnchorsPem,
+    timestampTrustAnchorsPem: trust.timestampTrustAnchorsPem,
+  );
+  return (store: store, bytes: bytes);
+}
+
 Future<List<TestCase>> loadTestCases() async {
   final String contents = await rootBundle.loadString(
     'assets/c2pa_test_data.dsv',
@@ -51,6 +69,7 @@ Future<List<TestCase>> loadTestCases() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installC2paBackend(const StandaloneC2paBackend.strictTrust());
   String? initError;
   try {
     await RustLib.init().timeout(
@@ -74,8 +93,8 @@ Future<void> main() async {
     );
     if (!ok) {
       trustListError =
-          'Trust list unavailable. Verification will fall back to the '
-          'c2pa-rs defaults; certificates will report as `untrusted`.';
+          'Trust lists are unavailable. Verification is paused until the '
+          'C2PA CA and TSA trust lists can be loaded.';
     }
   } catch (e, st) {
     trustListError = e.toString();
@@ -113,13 +132,9 @@ class MyApp extends StatelessWidget {
           body: SelectionArea(
             child: Column(
               children: [
-                if (initError != null)
-                  RustInitErrorBanner(message: initError!),
-                _TrustListBanner(
-                  service: trustList,
-                  error: trustListError,
-                ),
-                const _DetachedSidecarSmokeCard(),
+                if (initError != null) RustInitErrorBanner(message: initError!),
+                _TrustListBanner(service: trustList, error: trustListError),
+                _DetachedSidecarSmokeCard(trustList: trustList),
                 Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Text(
@@ -172,7 +187,9 @@ class MyApp extends StatelessWidget {
 
 /// Bundled sidecar + asset pair for a one-tap detached validation smoke check.
 class _DetachedSidecarSmokeCard extends StatefulWidget {
-  const _DetachedSidecarSmokeCard();
+  const _DetachedSidecarSmokeCard({required this.trustList});
+
+  final TrustListService trustList;
 
   @override
   State<_DetachedSidecarSmokeCard> createState() =>
@@ -183,18 +200,20 @@ class _DetachedSidecarSmokeCardState extends State<_DetachedSidecarSmokeCard> {
   Future<String>? _resultFuture;
 
   Future<String> _runDetachedSmoke() async {
+    final trust = widget.trustList.requireTrustMaterial();
     final manifestBytes = (await rootBundle.load(
       'assets/detached_smoke/extract/manifest_data.c2pa',
     )).buffer.asUint8List();
-    final assetBytes =
-        (await rootBundle.load('assets/detached_smoke/asset.jpg'))
-            .buffer
-            .asUint8List();
+    final assetBytes = (await rootBundle.load(
+      'assets/detached_smoke/asset.jpg',
+    )).buffer.asUint8List();
 
     final json = await getDetachedManifestJsonFromBytes(
       manifestBytes: manifestBytes,
       assetBytes: assetBytes,
       assetFormat: 'image/jpeg',
+      trustAnchorsPem: trust.trustAnchorsPem,
+      timestampTrustAnchorsPem: trust.timestampTrustAnchorsPem,
     );
     if (json == null) {
       throw StateError('Detached read returned null');
@@ -202,10 +221,11 @@ class _DetachedSidecarSmokeCardState extends State<_DetachedSidecarSmokeCard> {
 
     final parsed = jsonDecode(json) as Map<String, dynamic>;
     final state = parsed['validation_state'] as String? ?? 'unknown';
-    final successes = (parsed['validation_results']?['activeManifest']?['success']
-            as List<dynamic>?)
-        ?.map((final e) => (e as Map)['code'] as String)
-        .toList() ??
+    final successes =
+        (parsed['validation_results']?['activeManifest']?['success']
+                as List<dynamic>?)
+            ?.map((final e) => (e as Map)['code'] as String)
+            .toList() ??
         const <String>[];
     if (!successes.contains('assertion.dataHash.match')) {
       throw StateError(
@@ -239,13 +259,19 @@ class _DetachedSidecarSmokeCardState extends State<_DetachedSidecarSmokeCard> {
               ),
               const SizedBox(height: 8),
               FilledButton(
-                onPressed: () {
-                  setState(() {
-                    _resultFuture = _runDetachedSmoke();
-                  });
-                },
+                onPressed: widget.trustList.isAvailable
+                    ? () {
+                        setState(() {
+                          _resultFuture = _runDetachedSmoke();
+                        });
+                      }
+                    : null,
                 child: const Text('Validate detached sidecar'),
               ),
+              if (!widget.trustList.isAvailable)
+                const Text(
+                  'Detached validation unavailable: trust lists could not be loaded.',
+                ),
               if (_resultFuture != null)
                 FutureBuilder<String>(
                   future: _resultFuture,
@@ -343,15 +369,16 @@ class _TrustListBanner extends StatelessWidget {
     if (error == null && service.isAvailable) {
       return const SizedBox.shrink();
     }
-    final color =
-        error != null ? Colors.orange.shade100 : Colors.blue.shade100;
-    final textColor =
-        error != null ? Colors.orange.shade900 : Colors.blue.shade900;
-    final title =
-        error != null ? 'Trust list unavailable' : 'Trust list loading';
-    final body = error ??
-        'Verification is using the c2pa-rs defaults until the C2PA CA and '
-            'TSA trust lists finish loading.';
+    final color = error != null ? Colors.orange.shade100 : Colors.blue.shade100;
+    final textColor = error != null
+        ? Colors.orange.shade900
+        : Colors.blue.shade900;
+    final title = error != null
+        ? 'Trust list unavailable'
+        : 'Trust list loading';
+    final body =
+        error ??
+        'Verification is paused until the C2PA CA and TSA trust lists finish loading.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16.0),
@@ -401,27 +428,8 @@ class _PopupDemoCardState extends State<_PopupDemoCard> {
     _dataFuture = _fetchManifestAndBytes(
       widget.testCase.imageUrl,
       widget.testCase.mimeType,
-      widget.trustList.trustAnchorsPem,
-      widget.trustList.timestampTrustAnchorsPem,
+      widget.trustList,
     );
-  }
-
-  static Future<({ManifestStore? store, Uint8List? bytes})>
-  _fetchManifestAndBytes(
-    String url,
-    String format,
-    String? trustAnchorsPem,
-    String? timestampTrustAnchorsPem,
-  ) async {
-    final response = await http.get(Uri.parse(url));
-    final bytes = Uint8List.fromList(response.bodyBytes);
-    final store = await ManifestStore.fromBytes(
-      response.bodyBytes,
-      format,
-      trustAnchorsPem: trustAnchorsPem,
-      timestampTrustAnchorsPem: timestampTrustAnchorsPem,
-    );
-    return (store: store, bytes: bytes);
   }
 
   @override
@@ -474,8 +482,9 @@ class _PopupDemoCardState extends State<_PopupDemoCard> {
               final bytes = snapshot.data!.bytes;
               final manifest = store.manifests[store.activeManifest]!;
               final viewData = ManifestViewDataMapper.map(manifest);
-              final mediaImage =
-                  bytes != null && bytes.isNotEmpty ? MemoryImage(bytes) : null;
+              final mediaImage = bytes != null && bytes.isNotEmpty
+                  ? MemoryImage(bytes)
+                  : null;
 
               return Row(
                 children: [
@@ -489,12 +498,11 @@ class _PopupDemoCardState extends State<_PopupDemoCard> {
                       height: 120,
                       width: 120,
                       fit: BoxFit.cover,
-                      errorBuilder:
-                          (_, __, ___) => const SizedBox(
-                            height: 120,
-                            width: 120,
-                            child: Icon(Icons.image_not_supported, size: 40),
-                          ),
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        height: 120,
+                        width: 120,
+                        child: Icon(Icons.image_not_supported, size: 40),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -565,27 +573,8 @@ class _ManifestViewerPageState extends State<ManifestViewerPage> {
     _dataFuture = _fetchManifestAndBytes(
       widget.testCase.imageUrl,
       widget.testCase.mimeType,
-      widget.trustList.trustAnchorsPem,
-      widget.trustList.timestampTrustAnchorsPem,
+      widget.trustList,
     );
-  }
-
-  static Future<({ManifestStore? store, Uint8List? bytes})>
-  _fetchManifestAndBytes(
-    String url,
-    String format,
-    String? trustAnchorsPem,
-    String? timestampTrustAnchorsPem,
-  ) async {
-    final response = await http.get(Uri.parse(url));
-    final bytes = Uint8List.fromList(response.bodyBytes);
-    final store = await ManifestStore.fromBytes(
-      response.bodyBytes,
-      format,
-      trustAnchorsPem: trustAnchorsPem,
-      timestampTrustAnchorsPem: timestampTrustAnchorsPem,
-    );
-    return (store: store, bytes: bytes);
   }
 
   @override
@@ -618,8 +607,9 @@ class _ManifestViewerPageState extends State<ManifestViewerPage> {
 
           try {
             final graph = ProvenanceMapper.mapToGraph(store);
-            final mediaImage =
-                bytes != null && bytes.isNotEmpty ? MemoryImage(bytes) : null;
+            final mediaImage = bytes != null && bytes.isNotEmpty
+                ? MemoryImage(bytes)
+                : null;
             return C2paViewerTheme(
               data: const C2paViewerThemeData(),
               child: C2paManifestViewer(

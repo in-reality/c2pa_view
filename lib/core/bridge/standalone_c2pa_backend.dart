@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:c2pa_view/core/bridge/c2pa_backend.dart';
 import 'package:c2pa_view/core/bridge/rust_lib_init_platform.dart'
@@ -15,17 +16,49 @@ bool _hasTrustMaterial({
   final String? trustAnchorsPem,
   final String? timestampTrustAnchorsPem,
   final String? allowedListPem,
-}) =>
-    (trustAnchorsPem != null && trustAnchorsPem.isNotEmpty) ||
-    (timestampTrustAnchorsPem != null && timestampTrustAnchorsPem.isNotEmpty) ||
-    (allowedListPem != null && allowedListPem.isNotEmpty);
+  final bool strictTrust = false,
+}) {
+  final supplied = [trustAnchorsPem, timestampTrustAnchorsPem, allowedListPem];
+  // Validate each explicit field before accepting any other supplied bundle.
+  final hasEmpty = supplied.any(
+    (final pem) => pem != null && pem.trim().isEmpty,
+  );
+  if (hasEmpty) {
+    if (strictTrust) {
+      throw ArgumentError('Explicit trust material must not be empty');
+    }
+    developer.log(
+      'legacy_empty_trust_material',
+      name: 'c2pa_view.validation',
+      level: 900,
+    );
+  }
+  if (supplied.any((final pem) => pem != null && pem.isNotEmpty)) {
+    return true;
+  }
+  if (strictTrust) {
+    throw ArgumentError('Strict validation requires trust material');
+  }
+  developer.log(
+    'validation_without_trust_material',
+    name: 'c2pa_view.validation',
+    level: 900,
+  );
+  return false;
+}
 
 /// Default native/WASM reader using the package's generated FRB bridge.
 ///
 /// Applications normally use the facade, which coalesces initialization.
 class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
-  /// Creates the unchanged standalone FRB adapter.
-  const StandaloneC2paBackend();
+  /// Legacy adapter. Omitted/empty trust inputs retain SDK compatibility mode.
+  const StandaloneC2paBackend() : _strictTrust = false;
+
+  /// Requires configured trust and rejects every explicit empty bundle.
+  /// Install this before validation when an absent trust list must fail closed.
+  const StandaloneC2paBackend.strictTrust() : _strictTrust = true;
+
+  final bool _strictTrust;
 
   @override
   Future<C2paResourceRead> readEmbeddedResource({
@@ -44,6 +77,14 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
         maxBytes <= 0 ||
         maxBytes > 32 * 1024 * 1024) {
       throw ArgumentError('resource_limit');
+    }
+    if (_strictTrust) {
+      _hasTrustMaterial(
+        trustAnchorsPem: trustAnchorsPem,
+        timestampTrustAnchorsPem: timestampTrustAnchorsPem,
+        allowedListPem: allowedListPem,
+        strictTrust: true,
+      );
     }
     final result = await resources.readEmbeddedResource(
       fileBytes: fileBytes,
@@ -91,6 +132,7 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
       trustAnchorsPem: trustAnchorsPem,
       timestampTrustAnchorsPem: timestampTrustAnchorsPem,
       allowedListPem: allowedListPem,
+      strictTrust: _strictTrust,
     )) {
       return getManifestWithTrustValidationFromPathAllowList(
         path: path,
@@ -118,6 +160,7 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
       trustAnchorsPem: trustAnchorsPem,
       timestampTrustAnchorsPem: timestampTrustAnchorsPem,
       allowedListPem: allowedListPem,
+      strictTrust: _strictTrust,
     )) {
       return getManifestWithTrustValidationAllowList(
         fileBytes: fileBytes,
@@ -142,13 +185,13 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
       }
       return _manifestJsonFromUtf8Bytes(raw);
     } on Object catch (error, stackTrace) {
-      if (kDebugMode) {
-        debugPrint(
-          'provenance: frb utf8 failed ${error.runtimeType}: '
-          '${error.toString().length > 120 ? '${error.toString().substring(0, 120)}…' : error}',
-        );
-        debugPrint('provenance: frb utf8 stack: $stackTrace');
-      }
+      developer.log(
+        'bridge_validation_failed',
+        name: 'c2pa_view.validation',
+        error: error.runtimeType,
+        stackTrace: stackTrace,
+        level: 1000,
+      );
       rethrow;
     }
   }
@@ -189,6 +232,7 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
       trustAnchorsPem: trustAnchorsPem,
       timestampTrustAnchorsPem: timestampTrustAnchorsPem,
       allowedListPem: allowedListPem,
+      strictTrust: _strictTrust,
     )) {
       return getDetachedManifestWithTrustValidationAllowList(
         manifestBytes: manifestBytes,
