@@ -65,7 +65,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1976240692;
+  int get rustContentHash => -2055424242;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -185,6 +185,18 @@ abstract class RustLibApi extends BaseApi {
   Future<Uint8List?> crateApiC2PaGetManifestWithValidationUtf8({
     required List<int> fileBytes,
     required String format,
+  });
+
+  Future<AssertionResourcesRead> crateApiResourcesReadAssertionResources({
+    required List<int> fileBytes,
+    required String format,
+    required List<int> expectedInputSha256,
+    required String assertionLabel,
+    required String collectionPointer,
+    required String bindingPointer,
+    String? trustAnchorsPem,
+    String? timestampTrustAnchorsPem,
+    String? allowedListPem,
   });
 
   Future<EmbeddedResourceRead> crateApiResourcesReadEmbeddedResource({
@@ -945,6 +957,75 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<AssertionResourcesRead> crateApiResourcesReadAssertionResources({
+    required List<int> fileBytes,
+    required String format,
+    required List<int> expectedInputSha256,
+    required String assertionLabel,
+    required String collectionPointer,
+    required String bindingPointer,
+    String? trustAnchorsPem,
+    String? timestampTrustAnchorsPem,
+    String? allowedListPem,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(fileBytes, serializer);
+          sse_encode_String(format, serializer);
+          sse_encode_list_prim_u_8_loose(expectedInputSha256, serializer);
+          sse_encode_String(assertionLabel, serializer);
+          sse_encode_String(collectionPointer, serializer);
+          sse_encode_String(bindingPointer, serializer);
+          sse_encode_opt_String(trustAnchorsPem, serializer);
+          sse_encode_opt_String(timestampTrustAnchorsPem, serializer);
+          sse_encode_opt_String(allowedListPem, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_assertion_resources_read,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiResourcesReadAssertionResourcesConstMeta,
+        argValues: [
+          fileBytes,
+          format,
+          expectedInputSha256,
+          assertionLabel,
+          collectionPointer,
+          bindingPointer,
+          trustAnchorsPem,
+          timestampTrustAnchorsPem,
+          allowedListPem,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiResourcesReadAssertionResourcesConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_assertion_resources",
+        argNames: [
+          "fileBytes",
+          "format",
+          "expectedInputSha256",
+          "assertionLabel",
+          "collectionPointer",
+          "bindingPointer",
+          "trustAnchorsPem",
+          "timestampTrustAnchorsPem",
+          "allowedListPem",
+        ],
+      );
+
+  @override
   Future<EmbeddedResourceRead> crateApiResourcesReadEmbeddedResource({
     required List<int> fileBytes,
     required String format,
@@ -974,7 +1055,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -1024,6 +1105,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AssertionResourcesRead dco_decode_assertion_resources_read(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return AssertionResourcesRead(
+      resolution: dco_decode_String(arr[0]),
+      manifestLabel: dco_decode_String(arr[1]),
+      assertionJson: dco_decode_list_prim_u_8_strict(arr[2]),
+      inputSha256: dco_decode_list_prim_u_8_strict(arr[3]),
+      currentValidationJson: dco_decode_list_prim_u_8_strict(arr[4]),
+      resources: dco_decode_list_list_prim_u_8_strict(arr[5]),
+    );
+  }
+
+  @protected
   EmbeddedResourceRead dco_decode_embedded_resource_read(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1035,6 +1132,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inputSha256: dco_decode_list_prim_u_8_strict(arr[2]),
       currentValidationJson: dco_decode_list_prim_u_8_strict(arr[3]),
     );
+  }
+
+  @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_list_prim_u_8_strict).toList();
   }
 
   @protected
@@ -1081,6 +1184,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AssertionResourcesRead sse_decode_assertion_resources_read(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_resolution = sse_decode_String(deserializer);
+    var var_manifestLabel = sse_decode_String(deserializer);
+    var var_assertionJson = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_inputSha256 = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_currentValidationJson = sse_decode_list_prim_u_8_strict(
+      deserializer,
+    );
+    var var_resources = sse_decode_list_list_prim_u_8_strict(deserializer);
+    return AssertionResourcesRead(
+      resolution: var_resolution,
+      manifestLabel: var_manifestLabel,
+      assertionJson: var_assertionJson,
+      inputSha256: var_inputSha256,
+      currentValidationJson: var_currentValidationJson,
+      resources: var_resources,
+    );
+  }
+
+  @protected
   EmbeddedResourceRead sse_decode_embedded_resource_read(
     SseDeserializer deserializer,
   ) {
@@ -1097,6 +1223,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       inputSha256: var_inputSha256,
       currentValidationJson: var_currentValidationJson,
     );
+  }
+
+  @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Uint8List>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_list_prim_u_8_strict(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -1166,6 +1306,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_assertion_resources_read(
+    AssertionResourcesRead self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.resolution, serializer);
+    sse_encode_String(self.manifestLabel, serializer);
+    sse_encode_list_prim_u_8_strict(self.assertionJson, serializer);
+    sse_encode_list_prim_u_8_strict(self.inputSha256, serializer);
+    sse_encode_list_prim_u_8_strict(self.currentValidationJson, serializer);
+    sse_encode_list_list_prim_u_8_strict(self.resources, serializer);
+  }
+
+  @protected
   void sse_encode_embedded_resource_read(
     EmbeddedResourceRead self,
     SseSerializer serializer,
@@ -1175,6 +1329,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_prim_u_8_strict(self.bytes, serializer);
     sse_encode_list_prim_u_8_strict(self.inputSha256, serializer);
     sse_encode_list_prim_u_8_strict(self.currentValidationJson, serializer);
+  }
+
+  @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_list_prim_u_8_strict(item, serializer);
+    }
   }
 
   @protected

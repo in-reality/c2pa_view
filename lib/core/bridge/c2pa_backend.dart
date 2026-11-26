@@ -9,6 +9,8 @@ import 'package:c2pa_view/core/bridge/standalone_c2pa_backend.dart';
 /// unperformed/failed evidence), nullable missing-manifest results and errors.
 /// Manifest CA anchors, TSA CA anchors and signing-leaf allow-lists have distinct
 /// purposes. No adapter may combine them or infer trust from preview resolution.
+/// Media JSON retains `current_asset_bindings` when the SDK supplies performed
+/// binding evidence. Omission stays unverified; input scope is not verification.
 abstract interface class C2paBackend {
   /// Initializes this execution backend without loading another backend.
   Future<void> initialize();
@@ -125,6 +127,56 @@ Future<C2paResourceRead> readEmbeddedC2paResource({
     timestampTrustAnchorsPem: timestampTrustAnchorsPem,
     allowedListPem: allowedListPem,
   );
+}
+
+/// Optional SDK capability for one authenticated assertion and binary batch.
+/// Unsupported hosts keep ordinary media playback; no backend switch occurs.
+// The optional capability stays distinct from the existing host interface.
+// ignore: one_member_abstracts
+abstract interface class C2paAssertionResourceBackend {
+  /// Reads one active assertion and exact signed resource references in one SDK read.
+  Future<C2paAssertionResourcesRead> readAssertionResources({
+    required final Uint8List fileBytes,
+    required final String format,
+    required final Uint8List expectedInputSha256,
+    required final String assertionLabel,
+    required final String collectionPointer,
+    required final String bindingPointer,
+    final String? trustAnchorsPem,
+    final String? timestampTrustAnchorsPem,
+    final String? allowedListPem,
+  });
+}
+
+/// Independent current checks and exact active assertion with binary resources.
+class C2paAssertionResourcesRead {
+  /// Creates a scoped result; failed resolutions contain no admitted payloads.
+  const C2paAssertionResourcesRead({
+    required this.resolution,
+    required this.manifestLabel,
+    required this.assertionJson,
+    required this.inputSha256,
+    required this.currentValidationJson,
+    required this.resources,
+  });
+
+  /// `resolved`, `unsupported`, or an explicit SDK/admission failure.
+  final String resolution;
+
+  /// Active claim label, never an ingredient or ancestor fallback.
+  final String manifestLabel;
+
+  /// Bounded UTF-8 active assertion with the signed binding fields intact.
+  final Uint8List assertionJson;
+
+  /// SHA-256 of the immutable exact asset used by this read.
+  final Uint8List inputSha256;
+
+  /// Complete bounded current checks, separate from recorded reports.
+  final Uint8List currentValidationJson;
+
+  /// Binary payloads in signed collection order, empty on any failure.
+  final List<Uint8List> resources;
 }
 
 C2paBackend _backend = const StandaloneC2paBackend();

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1976240692;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2055424242;
 
 // Section: executor
 
@@ -673,6 +673,61 @@ fn wire__crate__api__c2pa__get_manifest_with_validation_utf8_impl(
         },
     )
 }
+fn wire__crate__api__resources__read_assertion_resources_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "read_assertion_resources",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_file_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_format = <String>::sse_decode(&mut deserializer);
+            let api_expected_input_sha256 = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_assertion_label = <String>::sse_decode(&mut deserializer);
+            let api_collection_pointer = <String>::sse_decode(&mut deserializer);
+            let api_binding_pointer = <String>::sse_decode(&mut deserializer);
+            let api_trust_anchors_pem = <Option<String>>::sse_decode(&mut deserializer);
+            let api_timestamp_trust_anchors_pem = <Option<String>>::sse_decode(&mut deserializer);
+            let api_allowed_list_pem = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::resources::read_assertion_resources(
+                            api_file_bytes,
+                            api_format,
+                            api_expected_input_sha256,
+                            api_assertion_label,
+                            api_collection_pointer,
+                            api_binding_pointer,
+                            api_trust_anchors_pem,
+                            api_timestamp_trust_anchors_pem,
+                            api_allowed_list_pem,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__resources__read_embedded_resource_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -741,6 +796,26 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::resources::AssertionResourcesRead {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_resolution = <String>::sse_decode(deserializer);
+        let mut var_manifestLabel = <String>::sse_decode(deserializer);
+        let mut var_assertionJson = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_inputSha256 = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_currentValidationJson = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_resources = <Vec<Vec<u8>>>::sse_decode(deserializer);
+        return crate::api::resources::AssertionResourcesRead {
+            resolution: var_resolution,
+            manifest_label: var_manifestLabel,
+            assertion_json: var_assertionJson,
+            input_sha256: var_inputSha256,
+            current_validation_json: var_currentValidationJson,
+            resources: var_resources,
+        };
+    }
+}
+
 impl SseDecode for crate::api::resources::EmbeddedResourceRead {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -754,6 +829,18 @@ impl SseDecode for crate::api::resources::EmbeddedResourceRead {
             input_sha256: var_inputSha256,
             current_validation_json: var_currentValidationJson,
         };
+    }
+}
+
+impl SseDecode for Vec<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<Vec<u8>>::sse_decode(deserializer));
+        }
+        return ans_;
     }
 }
 
@@ -918,7 +1005,13 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__resources__read_embedded_resource_impl(
+        17 => wire__crate__api__resources__read_assertion_resources_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        18 => wire__crate__api__resources__read_embedded_resource_impl(
             port,
             ptr,
             rust_vec_len,
@@ -942,6 +1035,31 @@ fn pde_ffi_dispatcher_sync_impl(
 
 // Section: rust2dart
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::resources::AssertionResourcesRead {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.resolution.into_into_dart().into_dart(),
+            self.manifest_label.into_into_dart().into_dart(),
+            self.assertion_json.into_into_dart().into_dart(),
+            self.input_sha256.into_into_dart().into_dart(),
+            self.current_validation_json.into_into_dart().into_dart(),
+            self.resources.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::resources::AssertionResourcesRead
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::resources::AssertionResourcesRead>
+    for crate::api::resources::AssertionResourcesRead
+{
+    fn into_into_dart(self) -> crate::api::resources::AssertionResourcesRead {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::resources::EmbeddedResourceRead {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -973,6 +1091,18 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::resources::AssertionResourcesRead {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.resolution, serializer);
+        <String>::sse_encode(self.manifest_label, serializer);
+        <Vec<u8>>::sse_encode(self.assertion_json, serializer);
+        <Vec<u8>>::sse_encode(self.input_sha256, serializer);
+        <Vec<u8>>::sse_encode(self.current_validation_json, serializer);
+        <Vec<Vec<u8>>>::sse_encode(self.resources, serializer);
+    }
+}
+
 impl SseEncode for crate::api::resources::EmbeddedResourceRead {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -980,6 +1110,16 @@ impl SseEncode for crate::api::resources::EmbeddedResourceRead {
         <Vec<u8>>::sse_encode(self.bytes, serializer);
         <Vec<u8>>::sse_encode(self.input_sha256, serializer);
         <Vec<u8>>::sse_encode(self.current_validation_json, serializer);
+    }
+}
+
+impl SseEncode for Vec<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <Vec<u8>>::sse_encode(item, serializer);
+        }
     }
 }
 
