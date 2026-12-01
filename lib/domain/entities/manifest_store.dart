@@ -5,6 +5,24 @@ import 'package:c2pa_view/domain/entities/manifest.dart';
 import 'package:c2pa_view/domain/entities/validation_status.dart';
 import 'package:equatable/equatable.dart';
 
+/// Input supplied for this read; recorded diagnostics retain their own history.
+enum ManifestInputScope {
+  /// Legacy callers with no explicit scope metadata.
+  unspecified,
+
+  /// Exact media bytes with embedded credentials were supplied to the SDK.
+  embeddedAsset,
+
+  /// Both detached credentials and exact media bytes were supplied to the SDK.
+  detachedAsset,
+
+  /// A store was inspected without current media validation.
+  manifestStore,
+
+  /// JSON is recorded data, including when it claims earlier successful checks.
+  importedJson,
+}
+
 /// Root domain entity representing a C2PA Content Credential Manifest store.
 class ManifestStore extends Equatable {
   const ManifestStore({
@@ -13,6 +31,7 @@ class ManifestStore extends Equatable {
     this.rawManifestJsons = const {},
     this.validationStatus = const [],
     this.previewResourcesTruncated = false,
+    this.validationInputScope = ManifestInputScope.unspecified,
   });
 
   /// Creates a ManifestStore from a JSON map.
@@ -81,6 +100,44 @@ class ManifestStore extends Equatable {
       perManifestValidation.putIfAbsent(key, () => []).add(item);
     }
 
+    final inputScope = ManifestInputScope.values.firstWhere(
+      (final scope) => scope.name == json['validation_input_scope'],
+      orElse: () => json.containsKey('validation_input_scope')
+          ? ManifestInputScope.importedJson
+          : ManifestInputScope.unspecified,
+    );
+    final inspection =
+        inputScope == ManifestInputScope.manifestStore ||
+        inputScope == ManifestInputScope.importedJson;
+    final currentStatuses = json['current_validation_status'];
+    final currentComplete =
+        currentStatuses is List &&
+        currentStatuses.isNotEmpty &&
+        currentStatuses.every(_isCurrentValidationEntry);
+    final currentlyValidatedClaims = <String>{};
+    final currentlyFailedClaims = <String>{};
+    if (currentStatuses is List) {
+      for (final item in currentStatuses) {
+        if (!_isCurrentValidationEntry(item)) {
+          continue;
+        }
+        final status = item as Map<String, dynamic>;
+        final label = _extractManifestLabel(status['url'] as String?);
+        if (status['kind'] == 'failure') {
+          // Current failures remain visible even beside an empty recorded list.
+          final target = label != null && rawManifestJsons.containsKey(label)
+              ? label
+              : activeLabel ?? '';
+          currentlyFailedClaims.add(target);
+          perManifestValidation.putIfAbsent(target, () => []).add(status);
+        } else if (status['kind'] == 'success' &&
+            status['code'] == 'claimSignature.validated' &&
+            label != null) {
+          currentlyValidatedClaims.add(label);
+        }
+      }
+    }
+    final bindings = json['current_asset_bindings'];
     final manifests = <String, Manifest>{};
     for (final entry in rawManifestJsons.entries) {
       final manifestJson = entry.value;
@@ -98,17 +155,67 @@ class ManifestStore extends Equatable {
       manifests[entry.key] = Manifest.fromJson(
         manifestJson,
         previewsTruncated: json['preview_resources_truncated'] == true,
+        validationPerformed:
+            !inspection &&
+            (inputScope == ManifestInputScope.unspecified ||
+                (currentComplete &&
+                    bindings is Map &&
+                    _hasCurrentBinding(
+                      bindings[entry.key],
+                      entry.key,
+                      currentlyValidatedClaims,
+                      currentlyFailedClaims,
+                    ))),
       );
     }
 
     return ManifestStore(
       activeManifest: activeLabel,
+      validationInputScope: inputScope,
       manifests: manifests,
       rawManifestJsons: rawManifestJsons,
       validationStatus: topLevelValidation,
       previewResourcesTruncated: json['preview_resources_truncated'] == true,
     );
   }
+
+  static bool _hasCurrentBinding(
+    final Object? value,
+    final String label,
+    final Set<String> validated,
+    final Set<String> failed,
+  ) {
+    if (value is! Map ||
+        value['validation'] != 'passed' ||
+        value['assertion_label'] is! String ||
+        (value['assertion_label'] as String).isEmpty) {
+      return false;
+    }
+    final path = value['claim_path'];
+    if (path is! List ||
+        path.isEmpty ||
+        path.first != label ||
+        path.last != value['claim_label']) {
+      return false;
+    }
+    for (final owner in path) {
+      if (owner is! String ||
+          !validated.contains(owner) ||
+          failed.contains(owner)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _isCurrentValidationEntry(final Object? item) =>
+      item is Map<String, dynamic> &&
+      item['code'] is String &&
+      (item['code'] as String).trim().isNotEmpty &&
+      const ['success', 'informational', 'failure'].contains(item['kind']) &&
+      (item['url'] == null || item['url'] is String) &&
+      (item['explanation'] == null || item['explanation'] is String) &&
+      (item['ingredient_uri'] == null || item['ingredient_uri'] is String);
 
   /// Extracts the manifest label from a C2PA JUMBF URL.
   ///
@@ -246,6 +353,9 @@ class ManifestStore extends Equatable {
   /// Top-level validation status entries.
   final List<ValidationStatusEntry> validationStatus;
 
+  /// Input inspected by this reader, distinct from recorded SDK reports.
+  final ManifestInputScope validationInputScope;
+
   /// Preview traversal/augmentation limit reached; unvisited references use limit.
   final bool previewResourcesTruncated;
 
@@ -255,5 +365,6 @@ class ManifestStore extends Equatable {
     manifests,
     validationStatus,
     previewResourcesTruncated,
+    validationInputScope,
   ];
 }

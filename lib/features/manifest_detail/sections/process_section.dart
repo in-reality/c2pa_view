@@ -11,8 +11,16 @@ import 'package:flutter/material.dart';
 /// Collapsible "Process" section showing claim generator, AI tools,
 /// actions, and ingredients.
 class ProcessSection extends StatelessWidget {
-  const ProcessSection({required this.data, super.key, this.onIngredientTap});
+  const ProcessSection({
+    required this.data,
+    this.compact = false,
+    super.key,
+    this.onIngredientTap,
+  });
   final ManifestViewData data;
+
+  /// Direct edit rows without the explanatory Process wrapper.
+  final bool compact;
   final ValueChanged<IngredientDisplayInfo>? onIngredientTap;
 
   bool get _hasContent =>
@@ -27,30 +35,31 @@ class ProcessSection extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (data.claimGenerator != null) _AppDeviceSubSection(data: data),
+        if (data.aiToolsUsed.isNotEmpty) _AiToolSubSection(data: data),
+        if (data.actions.isNotEmpty)
+          _ActionsSubSection(data: data, compact: compact),
+        if (data.ingredients.isNotEmpty)
+          _IngredientsSubSection(data: data, onIngredientTap: onIngredientTap),
+      ],
+    );
+    if (compact) return content;
     return CollapsibleSection(
       title: c2paViewL10n(context).processSectionProcess,
       description: c2paViewL10n(
         context,
       ).processSectionTheAppOrDeviceUsedToProduceThisContentRecorded,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (data.claimGenerator != null) _AppDeviceSubSection(data: data),
-          if (data.aiToolsUsed.isNotEmpty) _AiToolSubSection(data: data),
-          if (data.actions.isNotEmpty) _ActionsSubSection(data: data),
-          if (data.ingredients.isNotEmpty)
-            _IngredientsSubSection(
-              data: data,
-              onIngredientTap: onIngredientTap,
-            ),
-        ],
-      ),
+      child: content,
     );
   }
 
   @override
   void debugFillProperties(final DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
+    properties.add(FlagProperty('compact', value: compact, ifTrue: 'compact'));
     properties
       ..add(DiagnosticsProperty<ManifestViewData>('data', data))
       ..add(
@@ -153,17 +162,40 @@ class _AiToolSubSection extends StatelessWidget {
 }
 
 class _ActionsSubSection extends StatelessWidget {
-  const _ActionsSubSection({required this.data});
+  const _ActionsSubSection({required this.data, this.compact = false});
+  final bool compact;
   final ManifestViewData data;
 
   @override
-  Widget build(final BuildContext context) => SubSection(
-    label: c2paViewL10n(context).processSectionEditsAndActivity,
-    child: Column(
+  Widget build(final BuildContext context) {
+    final rows = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [for (final action in data.actions) _ActionRow(action: action)],
-    ),
-  );
+    );
+    if (!compact) {
+      return SubSection(
+        label: c2paViewL10n(context).processSectionEditsAndActivity,
+        child: rows,
+      );
+    }
+    final theme = C2paViewerTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Edits',
+            style: theme.titleSmallStyle.copyWith(
+              color: theme.textSecondaryColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          rows,
+        ],
+      ),
+    );
+  }
 
   @override
   void debugFillProperties(final DiagnosticPropertiesBuilder properties) {

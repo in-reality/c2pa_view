@@ -49,6 +49,7 @@ class Manifest extends Equatable {
   factory Manifest.fromJson(
     final Map<String, dynamic> json, {
     final bool previewsTruncated = false,
+    final bool validationPerformed = true,
   }) {
     // Parse all assertions
     final allAssertions = <ManifestAssertion>[];
@@ -176,7 +177,8 @@ class Manifest extends Equatable {
     // Parse validation status
     final validationStatus = <ValidationStatusEntry>[];
     final rawValidationStatus = json['validation_status'];
-    var validationStatusComputed = rawValidationStatus is List;
+    var validationStatusComputed =
+        validationPerformed && rawValidationStatus is List;
     if (rawValidationStatus is List) {
       for (final item in rawValidationStatus) {
         // Partial diagnostics cannot attest a clean check. Retain well-formed

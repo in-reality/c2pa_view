@@ -11,8 +11,11 @@ import 'package:intl/intl.dart';
 
 /// Sticky header at the top of the detail panel.
 class DetailHeader extends StatefulWidget {
-  const DetailHeader({required this.data, super.key});
+  const DetailHeader({required this.data, this.compact = false, super.key});
   final ManifestViewData data;
+
+  /// Omits duplicate unknown-status/copy chrome in a host-owned inspector.
+  final bool compact;
 
   @override
   State<DetailHeader> createState() => _DetailHeaderState();
@@ -20,6 +23,7 @@ class DetailHeader extends StatefulWidget {
   @override
   void debugFillProperties(final DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
+    properties.add(FlagProperty('compact', value: compact, ifTrue: 'compact'));
     properties.add(DiagnosticsProperty<ManifestViewData>('data', data));
   }
 }
@@ -62,15 +66,19 @@ class _DetailHeaderState extends State<DetailHeader> {
                 child: data.title != null
                     ? Text(
                         data.title!,
-                        style: theme.titleLargeStyle.copyWith(
-                          color: theme.textPrimaryColor,
-                        ),
+                        style:
+                            (widget.compact
+                                    ? theme.titleMediumStyle
+                                    : theme.titleLargeStyle)
+                                .copyWith(color: theme.textPrimaryColor),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       )
                     : const SizedBox.shrink(),
               ),
-              if (data.rawJson != null && !data.validationResult.isInvalid)
+              if (!widget.compact &&
+                  data.rawJson != null &&
+                  !data.validationResult.isInvalid)
                 Tooltip(
                   message: _copied
                       ? c2paViewL10n(context).detailHeaderCopied
@@ -90,8 +98,10 @@ class _DetailHeaderState extends State<DetailHeader> {
                 ),
             ],
           ),
-          const SizedBox(height: 4),
-          CredentialIndicator(result: data.validationResult),
+          if (!widget.compact || !data.validationResult.isNotVerified) ...[
+            const SizedBox(height: 4),
+            CredentialIndicator(result: data.validationResult),
+          ],
           if (!data.validationResult.isInvalid &&
               (data.issuer != null || data.signedDate != null)) ...[
             const SizedBox(height: 4),

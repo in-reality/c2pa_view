@@ -25,7 +25,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AssertionResourcesRead dco_decode_assertion_resources_read(dynamic raw);
+
+  @protected
   EmbeddedResourceRead dco_decode_embedded_resource_read(dynamic raw);
+
+  @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -49,7 +55,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AssertionResourcesRead sse_decode_assertion_resources_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   EmbeddedResourceRead sse_decode_embedded_resource_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
     SseDeserializer deserializer,
   );
 
@@ -81,8 +97,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_assertion_resources_read(
+    AssertionResourcesRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_embedded_resource_read(
     EmbeddedResourceRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
     SseSerializer serializer,
   );
 
@@ -123,7 +151,7 @@ class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
 }
 
-@JS('wasm_bindgen')
+@JS('c2pa_view_bindgen')
 external RustLibWasmModule get wasmModule;
 
 @JS()

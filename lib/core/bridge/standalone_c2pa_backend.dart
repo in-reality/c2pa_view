@@ -50,7 +50,8 @@ bool _hasTrustMaterial({
 /// Default native/WASM reader using the package's generated FRB bridge.
 ///
 /// Applications normally use the facade, which coalesces initialization.
-class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
+class StandaloneC2paBackend
+    implements C2paBackend, C2paResourceBackend, C2paAssertionResourceBackend {
   /// Legacy adapter. Omitted/empty trust inputs retain SDK compatibility mode.
   const StandaloneC2paBackend() : _strictTrust = false;
 
@@ -103,6 +104,39 @@ class StandaloneC2paBackend implements C2paBackend, C2paResourceBackend {
       bytes: result.bytes,
       inputSha256: result.inputSha256,
       currentValidationJson: result.currentValidationJson,
+    );
+  }
+
+  @override
+  Future<C2paAssertionResourcesRead> readAssertionResources({
+    required final Uint8List fileBytes,
+    required final String format,
+    required final Uint8List expectedInputSha256,
+    required final String assertionLabel,
+    required final String collectionPointer,
+    required final String bindingPointer,
+    final String? trustAnchorsPem,
+    final String? timestampTrustAnchorsPem,
+    final String? allowedListPem,
+  }) async {
+    final read = await resources.readAssertionResources(
+      fileBytes: fileBytes,
+      format: format,
+      expectedInputSha256: expectedInputSha256,
+      assertionLabel: assertionLabel,
+      collectionPointer: collectionPointer,
+      bindingPointer: bindingPointer,
+      trustAnchorsPem: trustAnchorsPem,
+      timestampTrustAnchorsPem: timestampTrustAnchorsPem,
+      allowedListPem: allowedListPem,
+    );
+    return C2paAssertionResourcesRead(
+      resolution: read.resolution,
+      manifestLabel: read.manifestLabel,
+      assertionJson: read.assertionJson,
+      inputSha256: read.inputSha256,
+      currentValidationJson: read.currentValidationJson,
+      resources: read.resources,
     );
   }
 

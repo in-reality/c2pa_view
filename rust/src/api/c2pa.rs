@@ -45,10 +45,12 @@ pub async fn get_file_manifest_format(
         .with_stream(manifest_format, stream)
         .ok();
 
-    reader
-        .map(reader_manifest_json_value)
-        .transpose()
-        .map(|v| v.map(|v| v.to_string()))
+    reader.map(reader_manifest_json_value).transpose().map(|v| {
+        v.map(|mut v| {
+            v["validation_input_scope"] = "manifestStore".into();
+            v.to_string()
+        })
+    })
 }
 
 /// UTF-8 JSON bytes for [`get_file_manifest_format`]. See
@@ -449,6 +451,33 @@ fn reader_manifest_json_value(reader: Reader) -> Result<serde_json::Value, Strin
                 .collect(),
         );
     }
+    #[cfg(feature = "claim-resource-binding")]
+    {
+        // Selection and performed binding validation come from the SDK, including
+        // update-owner attribution. Older standalone SDKs omit this capability.
+        let mut bindings = serde_json::Map::new();
+        for label in reader.manifests().keys().take(PREVIEW_NODES) {
+            if let Ok(binding) = reader.selected_asset_binding(label) {
+                if binding.claim_path.len() <= PREVIEW_NODES {
+                    bindings.insert(
+                        label.clone(),
+                        serde_json::json!({
+                            "claim_label": binding.claim_label,
+                            "claim_path": binding.claim_path,
+                            "assertion_label": binding.assertion_label,
+                            "validation": match binding.validation {
+                                c2pa::AssetBindingValidation::Passed => "passed",
+                                c2pa::AssetBindingValidation::Failed => "failed",
+                                c2pa::AssetBindingValidation::NotChecked => "notChecked",
+                            }
+                        }),
+                    );
+                }
+            }
+        }
+        value["current_asset_bindings"] = bindings.into();
+    }
+    value["validation_input_scope"] = "embeddedAsset".into();
     hydrate_previews(&reader, &mut value);
     Ok(value)
 }
@@ -769,7 +798,15 @@ fn detached_manifest_json(
     // credential. It must propagate as a read error to every public wrapper.
     match result {
         Err(c2pa::Error::JumbfNotFound) => Err("c2pa.read.invalid".into()),
-        result => reader_result_json(result),
+        result => reader_result_json(result).and_then(|json| {
+            json.map(|text| {
+                let mut value: serde_json::Value =
+                    serde_json::from_str(&text).map_err(|_| "c2pa.read.invalid")?;
+                value["validation_input_scope"] = "detachedAsset".into();
+                Ok(value.to_string())
+            })
+            .transpose()
+        }),
     }
 }
 
