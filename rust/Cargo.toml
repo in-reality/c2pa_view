@@ -4,12 +4,16 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
+name = "c2pa_view"
 crate-type = ["cdylib", "staticlib", "lib"]
 
 [features]
 # Standalone hosts retain the SDK transport unless explicitly disabled.
 default = ["standalone-bridge", "c2pa-http"]
 standalone-bridge = []
+# Local SDK binding/resource evidence; native/WASM monorepo builders opt in
+# after resolving the local SDK. Keep off for the standalone published pin.
+claim-resource-binding = []
 c2pa-http = ["c2pa/default_http"]
 c2pa-openssl = ["c2pa/openssl"]
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -11,26 +12,54 @@ Future<void> main(final List<String> args) async {
     if (!buildNativeEnabled(input.userDefines['build_native'])) {
       return;
     }
+    final requestedFeatures = [
+      'standalone-bridge',
+      ...c2paCargoFeatures(
+        input.userDefines['c2pa_http'],
+        openssl: input.userDefines['c2pa_openssl'],
+      ),
+    ];
+    final metadataArguments = [
+      'metadata',
+      '--format-version',
+      '1',
+      '--no-default-features',
+      '--features',
+      requestedFeatures.join(','),
+    ];
+    final cargoEnvironment = {
+      'CARGO_BUILD_JOBS': '1',
+      'CARGO_INCREMENTAL': '0',
+      ..._appleCargoEnvironment(input.json),
+      ...configuredCargoEnvironment(
+        cargoHome: input.userDefines['cargo_home'],
+        cargoOffline: input.userDefines['cargo_offline'],
+        resolveCargoHome: () => input.userDefines.path('cargo_home'),
+      ),
+    };
+    final resolution = await Process.run(
+      'cargo',
+      metadataArguments,
+      workingDirectory: input.packageRoot.resolve('rust/').toFilePath(),
+      environment: cargoEnvironment,
+    );
+    if (resolution.exitCode != 0) {
+      throw ProcessException(
+        'cargo',
+        metadataArguments,
+        resolution.stderr.toString(),
+        resolution.exitCode,
+      );
+    }
+    final bindingFeatures = c2paBindingFeatures(
+      jsonDecode(resolution.stdout as String) as Map<String, dynamic>,
+      input.packageRoot,
+    );
     final nativeOutput = BuildOutputBuilder();
     await FlutterRustBridgeNativeAssetsBuilder(
       enableDefaultFeatures: false,
-      features: [
-        'standalone-bridge',
-        ...c2paCargoFeatures(
-          input.userDefines['c2pa_http'],
-          openssl: input.userDefines['c2pa_openssl'],
-        ),
-      ],
-      extraCargoEnvironmentVariables: {
-        'CARGO_BUILD_JOBS': '1',
-        'CARGO_INCREMENTAL': '0',
-        ..._appleCargoEnvironment(input.json),
-        ...configuredCargoEnvironment(
-          cargoHome: input.userDefines['cargo_home'],
-          cargoOffline: input.userDefines['cargo_offline'],
-          resolveCargoHome: () => input.userDefines.path('cargo_home'),
-        ),
-      },
+      features: [...requestedFeatures, ...bindingFeatures],
+      extraCargoEnvironmentVariables: cargoEnvironment,
     ).run(input: input, output: nativeOutput);
     // Keep the builder's bundle assets, replacing its incorrectly split inputs.
     for (final asset in nativeOutput.build().assets.code) {

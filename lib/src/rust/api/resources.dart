@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `local_identifier`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `fmt`, `fmt`
 
 /// Read one explicitly claim-local resource from these exact immutable asset bytes.
 /// The caller supplies signed-descriptor payload identity and an independently held
@@ -36,6 +36,75 @@ Future<EmbeddedResourceRead> readEmbeddedResource({
   timestampTrustAnchorsPem: timestampTrustAnchorsPem,
   allowedListPem: allowedListPem,
 );
+
+/// Read one active assertion and a bounded collection of resource bindings in it.
+/// Collection and binding JSON pointers are caller-selected; this generic reader
+/// knows no private assertion labels, editorial eligibility or product trust.
+/// Each binding contains resource.identifier, hashed_uri, payload_sha256 and
+/// byte_length. One SDK Reader authenticates the assertion and exact asset;
+/// SDK salted-reference resolution and payload identity are independent checks.
+Future<AssertionResourcesRead> readAssertionResources({
+  required List<int> fileBytes,
+  required String format,
+  required List<int> expectedInputSha256,
+  required String assertionLabel,
+  required String collectionPointer,
+  required String bindingPointer,
+  String? trustAnchorsPem,
+  String? timestampTrustAnchorsPem,
+  String? allowedListPem,
+}) => RustLib.instance.api.crateApiResourcesReadAssertionResources(
+  fileBytes: fileBytes,
+  format: format,
+  expectedInputSha256: expectedInputSha256,
+  assertionLabel: assertionLabel,
+  collectionPointer: collectionPointer,
+  bindingPointer: bindingPointer,
+  trustAnchorsPem: trustAnchorsPem,
+  timestampTrustAnchorsPem: timestampTrustAnchorsPem,
+  allowedListPem: allowedListPem,
+);
+
+/// One authenticated active assertion and its bounded claim-local binary payloads.
+/// A failed/unsupported result never contains payloads or an admitted assertion.
+class AssertionResourcesRead {
+  final String resolution;
+  final String manifestLabel;
+  final Uint8List assertionJson;
+  final Uint8List inputSha256;
+  final Uint8List currentValidationJson;
+  final List<Uint8List> resources;
+
+  const AssertionResourcesRead({
+    required this.resolution,
+    required this.manifestLabel,
+    required this.assertionJson,
+    required this.inputSha256,
+    required this.currentValidationJson,
+    required this.resources,
+  });
+
+  @override
+  int get hashCode =>
+      resolution.hashCode ^
+      manifestLabel.hashCode ^
+      assertionJson.hashCode ^
+      inputSha256.hashCode ^
+      currentValidationJson.hashCode ^
+      resources.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AssertionResourcesRead &&
+          runtimeType == other.runtimeType &&
+          resolution == other.resolution &&
+          manifestLabel == other.manifestLabel &&
+          assertionJson == other.assertionJson &&
+          inputSha256 == other.inputSha256 &&
+          currentValidationJson == other.currentValidationJson &&
+          resources == other.resources;
+}
 
 /// Resolution and current validation remain independent. A resolved payload alone
 /// establishes neither signature validity nor issuer trust. JSON is UTF-8 metadata;
