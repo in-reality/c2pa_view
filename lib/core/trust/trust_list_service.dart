@@ -1,7 +1,19 @@
+import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+/// No complete trust-list pair is available; validation must not downgrade to
+/// implicit anchorless verification. A later initialize/refresh can recover.
+class TrustListUnavailableException implements Exception {
+  /// Creates a non-sensitive trust availability failure.
+  const TrustListUnavailableException();
+
+  @override
+  String toString() =>
+      'C2PA trust lists are unavailable. Try again when online.';
+}
 
 /// Fetches, caches, and serves C2PA trust list PEM bundles.
 ///
@@ -42,11 +54,28 @@ class TrustListService {
   /// Whether a trust list is currently available (either from cache or fetch).
   bool get isAvailable => _cachedPem != null && _cachedTimestampPem != null;
 
-  /// Manifest-signing CAs from the C2PA trust list, or null if unavailable.
+  /// Legacy nullable manifest-signing anchors. Null does not establish trust.
+  /// Use [requireTrustMaterial] before verification that requires these lists.
   String? get trustAnchorsPem => _cachedPem;
 
-  /// TSA CAs from the separate C2PA TSA trust list, or null if unavailable.
+  /// Legacy nullable TSA anchors. Null does not establish trust.
+  /// Use [requireTrustMaterial] before verification that requires these lists.
   String? get timestampTrustAnchorsPem => _cachedTimestampPem;
+
+  /// Returns a complete pair, or explicitly refuses verification while absent.
+  ///
+  /// Unlike the legacy nullable getters, this never permits a missing list to
+  /// select a backend's compatibility mode without configured trust material.
+  ({String trustAnchorsPem, String timestampTrustAnchorsPem})
+  requireTrustMaterial() {
+    if (!isAvailable) {
+      throw const TrustListUnavailableException();
+    }
+    return (
+      trustAnchorsPem: _cachedPem!,
+      timestampTrustAnchorsPem: _cachedTimestampPem!,
+    );
+  }
 
   /// Attempt to load trust lists: first from local cache, then from network.
   ///
@@ -79,17 +108,33 @@ class TrustListService {
         _writeLocalCache(c2paPem, tsaPem);
       }
       return true;
-    } catch (e) {
-      debugPrint('[TrustListService] Fetch failed: $e');
+    } on Object catch (error, stackTrace) {
+      developer.log(
+        'trust_list_fetch_failed',
+        name: 'c2pa_view.trust',
+        error: error.runtimeType,
+        stackTrace: stackTrace,
+        level: 1000,
+      );
       return false;
     }
   }
 
+  static void _validatePem(final String pem) {
+    if (!pem.contains('-----BEGIN CERTIFICATE-----') ||
+        !pem.contains('-----END CERTIFICATE-----')) {
+      throw const FormatException('Trust list contains no PEM certificates');
+    }
+  }
+
   Future<String> _fetchPem(String url) async {
-    final response = await _httpClient.get(Uri.parse(url));
+    final response = await _httpClient
+        .get(Uri.parse(url))
+        .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw HttpException('HTTP ${response.statusCode} fetching $url');
     }
+    _validatePem(response.body);
     return response.body;
   }
 
@@ -100,9 +145,19 @@ class TrustListService {
       if (!file.existsSync() || !tsaFile.existsSync()) {
         return null;
       }
-      return (file.readAsStringSync(), tsaFile.readAsStringSync());
-    } catch (e) {
-      debugPrint('[TrustListService] Cache read failed: $e');
+      final pem = file.readAsStringSync();
+      final tsaPem = tsaFile.readAsStringSync();
+      _validatePem(pem);
+      _validatePem(tsaPem);
+      return (pem, tsaPem);
+    } on Object catch (error, stackTrace) {
+      developer.log(
+        'trust_list_cache_read_failed',
+        name: 'c2pa_view.trust',
+        error: error.runtimeType,
+        stackTrace: stackTrace,
+        level: 900,
+      );
       return null;
     }
   }
@@ -117,8 +172,14 @@ class TrustListService {
 
       final tsFile = File('$cacheDirectory/$_cacheTimestampFileName');
       tsFile.writeAsStringSync(DateTime.now().toUtc().toIso8601String());
-    } catch (e) {
-      debugPrint('[TrustListService] Cache write failed: $e');
+    } on Object catch (error, stackTrace) {
+      developer.log(
+        'trust_list_cache_write_failed',
+        name: 'c2pa_view.trust',
+        error: error.runtimeType,
+        stackTrace: stackTrace,
+        level: 900,
+      );
     }
   }
 
@@ -126,17 +187,24 @@ class TrustListService {
     try {
       final tsFile = File('$cacheDirectory/$_cacheTimestampFileName');
       if (!tsFile.existsSync()) {
-        _fetchAndCache();
+        unawaited(_fetchAndCache());
         return;
       }
       final tsStr = tsFile.readAsStringSync();
       final lastFetch = DateTime.tryParse(tsStr);
       if (lastFetch == null ||
           DateTime.now().toUtc().difference(lastFetch) > refreshInterval) {
-        _fetchAndCache();
+        unawaited(_fetchAndCache());
       }
-    } catch (_) {
-      _fetchAndCache();
+    } on Object catch (error, stackTrace) {
+      developer.log(
+        'trust_list_cache_timestamp_failed',
+        name: 'c2pa_view.trust',
+        error: error.runtimeType,
+        stackTrace: stackTrace,
+        level: 900,
+      );
+      unawaited(_fetchAndCache());
     }
   }
 }
