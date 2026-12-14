@@ -217,11 +217,11 @@ const ALLOWED_UNTRUSTED_STATUSES: &[&str] = &[
 ];
 
 #[test]
+#[ignore = "requires EVIDENCE_DIR pointing to a C2PA evidence corpus"]
 fn validate_signed_files() {
-    let Some(edir) = evidence_dir() else {
-        println!("Skipping validate_signed_files: EVIDENCE_DIR not set");
-        return;
-    };
+    let edir = evidence_dir().expect(
+        "EVIDENCE_DIR must be set to run validate_signed_files (invoked via --ignored)",
+    );
     let logs_dir = logs_dir(&edir);
     let trust_pem = trust_anchors_pem();
     let expected_generator = expected_generator_name();
@@ -304,11 +304,11 @@ fn validate_signed_files() {
 }
 
 #[test]
+#[ignore = "requires EVIDENCE_DIR pointing to a C2PA evidence corpus"]
 fn validate_conformance_samples() {
-    let Some(edir) = evidence_dir() else {
-        println!("Skipping validate_conformance_samples: EVIDENCE_DIR not set");
-        return;
-    };
+    let edir = evidence_dir().expect(
+        "EVIDENCE_DIR must be set to run validate_conformance_samples (invoked via --ignored)",
+    );
     let logs_dir = logs_dir(&edir);
     let validator_dir = edir.join("validator");
     let conf_dir = validator_dir.join("conformance-samples");
@@ -336,10 +336,11 @@ fn validate_conformance_samples() {
     }
     files.sort();
 
-    if files.is_empty() {
-        println!("  No media files under conformance-samples/ or additional-samples/ -- skipping");
-        return;
-    }
+    assert!(
+        !files.is_empty(),
+        "No media files under validator/conformance-samples/ or validator/additional-samples/ in {}",
+        edir.display()
+    );
 
     for path in &files {
         let result = validate_file(path, trust_pem.as_deref());
