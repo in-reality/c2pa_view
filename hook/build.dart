@@ -28,7 +28,6 @@ Future<void> main(final List<String> args) async {
       requestedFeatures.join(','),
     ];
     final cargoEnvironment = {
-      'CARGO_BUILD_JOBS': '1',
       'CARGO_INCREMENTAL': '0',
       ..._appleCargoEnvironment(input.json),
       ...configuredCargoEnvironment(
