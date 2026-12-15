@@ -37,6 +37,13 @@ dependencies:
   code_assets: ">=1.2.1 <3.0.0"
   flutter_rust_bridge_hooks: 2.13.0
 ''');
+    write('rust/stub_c2pa/Cargo.toml', '''
+[package]
+name = "c2pa"
+version = "0.1.0"
+edition = "2024"
+''');
+    write('rust/stub_c2pa/src/lib.rs', '');
     write('rust/Cargo.toml', '''
 [package]
 name = "c2pa_view"
@@ -44,6 +51,8 @@ version = "0.1.0"
 edition = "2024"
 [lib]
 crate-type = ["cdylib", "staticlib"]
+[dependencies]
+c2pa = { path = "stub_c2pa" }
 [features]
 standalone-bridge = []
 c2pa-http = []
