@@ -78,12 +78,23 @@ void main() {
     'trusted current signature does not clear recorded input binding failure',
     () async {
       await initRustLib();
+      // Selects the native/WASM test build's opt-in SDK capability.
+      // ignore: do_not_use_environment
+      const enabled = bool.fromEnvironment('CLAIM_RESOURCE_BINDING');
       final store = await ManifestStore.fromBytes(
         base64Decode(recordedInputFailureAsset),
         'image/png',
         allowedListPem: testAllowedLeafPem,
       );
       final graph = ProvenanceMapper.mapToGraph(store!);
+      final active = graph.nodes[store.activeManifest]!;
+      expect(active.summary.validationResult.isValid, enabled);
+      expect(active.summary.validationResult.isNotVerified, !enabled);
+      final middle = graph.nodes.values.singleWhere(
+        (final n) => n.summary.title == 'middle',
+      );
+      // Signature-only ancestor checks stay neutral without current asset binding.
+      expect(middle.summary.validationResult.isNotVerified, isTrue);
       final original = graph.nodes.values.singleWhere(
         (final n) => n.summary.title == 'original',
       );
@@ -96,15 +107,10 @@ void main() {
         isTrue,
       );
       expect(
-        original
-            .summary
-            .inputValidationEvidence
-            .single
-            .containingValidation!
-            .isValid,
-        isTrue,
+        original.summary.inputValidationEvidence.single.containingValidation,
+        isNull,
       );
-      expect(original.summary.previewSource!.validationResult!.isValid, isTrue);
+      expect(original.summary.previewSource!.validationResult, isNull);
       expect(original.manifestViewData!.validationResult.isInvalid, isTrue);
       expect(original.summary.thumbnail, isA<MemoryImage>());
     },

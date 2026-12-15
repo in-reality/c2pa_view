@@ -71,24 +71,67 @@ fn print_validation_status_for_sealed_fixture() {
     let mime = "image/png";
     let reader = c2pa::Reader::from_stream(mime, Cursor::new(&bytes)).expect("reader");
     let v: serde_json::Value = serde_json::from_str(&reader.json()).unwrap();
-    if let Some(active) = v.get("active_manifest").and_then(|x| x.as_str()) {
-        eprintln!("active_manifest={active}");
+
+    let active = v
+        .get("active_manifest")
+        .and_then(|x| x.as_str())
+        .expect("sealed fixture must report an active_manifest");
+    assert!(
+        !active.is_empty(),
+        "active_manifest label must not be empty"
+    );
+
+    let manifests = v
+        .get("manifests")
+        .and_then(|x| x.as_object())
+        .expect("sealed fixture must include a manifests object");
+    assert!(
+        manifests.len() >= 2,
+        "expected at least 2 manifests (original + edit), got {}",
+        manifests.len()
+    );
+    assert!(
+        manifests.contains_key(active),
+        "active_manifest {active} must exist in manifests map"
+    );
+
+    // Without a configured trust list, the SDK test certificate produces only
+    // signingCredential.untrusted (or trusted if overridden via SEALED_PNG).
+    // Any integrity or signature mismatch must fail the test.
+    const ALLOWED_STATUS_CODES: &[&str] = &[
+        "signingCredential.untrusted",
+        "signingCredential.trusted",
+    ];
+    let statuses = v
+        .get("validation_status")
+        .and_then(|x| x.as_array())
+        .expect("store validation_status must be present as an array");
+    assert!(
+        !statuses.is_empty(),
+        "expected at least one validation_status entry on unsigned-trust fixture"
+    );
+    for entry in statuses {
+        let code = entry
+            .get("code")
+            .and_then(|c| c.as_str())
+            .expect("each validation_status entry must carry a string code");
+        assert!(
+            ALLOWED_STATUS_CODES.contains(&code),
+            "unexpected store validation_status code: {code} ({entry})"
+        );
     }
-    if let Some(statuses) = v.get("validation_status").and_then(|x| x.as_array()) {
-        eprintln!("store validation_status ({}):", statuses.len());
-        for s in statuses {
-            eprintln!("  {s}");
-        }
-    }
-    if let Some(manifests) = v.get("manifests").and_then(|x| x.as_object()) {
-        for (label, man) in manifests {
-            if let Some(st) = man.get("validation_status").and_then(|x| x.as_array()) {
-                if !st.is_empty() {
-                    eprintln!("manifest {label} ({}):", st.len());
-                    for s in st {
-                        eprintln!("  {s}");
-                    }
-                }
+
+    for (label, man) in manifests {
+        if let Some(st) = man.get("validation_status").and_then(|x| x.as_array()) {
+            for entry in st {
+                let code = entry
+                    .get("code")
+                    .and_then(|c| c.as_str())
+                    .expect("manifest validation_status entry must carry a string code");
+                assert!(
+                    ALLOWED_STATUS_CODES.contains(&code),
+                    "unexpected validation_status code in manifest {label}: {code} ({entry})"
+                );
             }
         }
     }
@@ -99,24 +142,58 @@ fn inspect_assertion_data_shapes_in_sealed_fixture() {
     let bytes = sealed_png_bytes();
     let reader = c2pa::Reader::from_stream("image/png", Cursor::new(&bytes)).expect("reader");
     let v: serde_json::Value = serde_json::from_str(&reader.json()).unwrap();
-    let Some(manifests) = v.get("manifests").and_then(|m| m.as_object()) else {
-        return;
-    };
+    let manifests = v
+        .get("manifests")
+        .and_then(|m| m.as_object())
+        .expect("sealed fixture must include a manifests object");
+    assert!(
+        manifests.len() >= 2,
+        "expected at least 2 manifests, got {}",
+        manifests.len()
+    );
+
+    let mut action_assertion_manifests = 0usize;
     for (label, manifest) in manifests {
-        let Some(assertions) = manifest.get("assertions").and_then(|a| a.as_array()) else {
-            continue;
-        };
+        let assertions = manifest
+            .get("assertions")
+            .and_then(|a| a.as_array())
+            .unwrap_or_else(|| panic!("manifest {label} missing assertions array"));
+        assert!(
+            !assertions.is_empty(),
+            "manifest {label} must contain at least one assertion"
+        );
+        let mut saw_actions = false;
         for (i, a) in assertions.iter().enumerate() {
-            let data_type = a
+            let al = a
+                .get("label")
+                .and_then(|l| l.as_str())
+                .unwrap_or_else(|| panic!("manifest {label} assertion[{i}] missing label"));
+            assert!(
+                !al.is_empty(),
+                "manifest {label} assertion[{i}] label must not be empty"
+            );
+            let data = a
                 .get("data")
-                .map(|d| match d {
-                    serde_json::Value::String(s) => format!("string(len={})", s.len()),
-                    serde_json::Value::Object(_) => "object".into(),
-                    other => format!("{:?}", other),
-                })
-                .unwrap_or_else(|| "missing".into());
-            let al = a.get("label").and_then(|l| l.as_str()).unwrap_or("?");
-            eprintln!("manifest={label} assertion[{i}] label={al} data={data_type}");
+                .unwrap_or_else(|| panic!("manifest {label} assertion[{i}] ({al}) missing data"));
+            assert!(
+                !data.is_null(),
+                "manifest {label} assertion[{i}] ({al}) data must not be null"
+            );
+            if al.starts_with("c2pa.actions") {
+                assert!(
+                    data.is_object(),
+                    "manifest {label} assertion {al} must decode as a JSON object, got {data:?}"
+                );
+                saw_actions = true;
+            }
+        }
+        if saw_actions {
+            action_assertion_manifests += 1;
         }
     }
+    assert_eq!(
+        action_assertion_manifests,
+        manifests.len(),
+        "every manifest in the two-generation fixture must carry a c2pa.actions* assertion"
+    );
 }
