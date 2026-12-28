@@ -501,7 +501,7 @@ pub async fn get_manifest_with_validation(
     format: String,
 ) -> Result<Option<String>, String> {
     let stream = std::io::Cursor::new(file_bytes);
-    reader_result_json(Reader::from_stream(&format, stream))
+    reader_result_json(Reader::default().with_stream(&format, stream))
 }
 
 /// UTF-8 JSON bytes for [`get_manifest_with_validation`].
@@ -1299,7 +1299,10 @@ BlqmyIjlgp2+VqsS9/wQD7yFylIz0scmbKvFoW2jNrbM1pD2T7m3XA==
             )
             .unwrap();
         for title in ["unsigned video", "second component"] {
-            let mut ingredient = Ingredient::new_v2(title, "video/mp4");
+            let mut ingredient = Ingredient::from_json(
+                &serde_json::json!({"title": title, "format": "video/mp4"}).to_string(),
+            )
+            .unwrap();
             ingredient
                 .set_thumbnail("image/jpeg", poster.to_vec())
                 .unwrap();
@@ -1362,7 +1365,9 @@ BlqmyIjlgp2+VqsS9/wQD7yFylIz0scmbKvFoW2jNrbM1pD2T7m3XA==
     #[test]
     fn embedded_previews_use_containing_stores_and_all_reader_paths() {
         let bytes = preview_fixture();
-        let raw_reader = Reader::from_stream("image/png", std::io::Cursor::new(&bytes)).unwrap();
+        let raw_reader = Reader::default()
+            .with_stream("image/png", std::io::Cursor::new(&bytes))
+            .unwrap();
         for manifest in raw_reader.manifests().values() {
             if let Some(reference) = manifest.thumbnail_ref() {
                 assert_eq!(
@@ -1783,7 +1788,9 @@ BlqmyIjlgp2+VqsS9/wQD7yFylIz0scmbKvFoW2jNrbM1pD2T7m3XA==
         assert!(writer.exceeded);
         assert!(writer.cursor.get_ref().is_empty());
         let bytes = preview_fixture();
-        let reader = Reader::from_stream("image/png", std::io::Cursor::new(bytes)).unwrap();
+        let reader = Reader::default()
+            .with_stream("image/png", std::io::Cursor::new(bytes))
+            .unwrap();
         let label = reader.active_label().unwrap();
         assert_eq!(
             lookup_preview(

@@ -79,17 +79,16 @@ void main() {
                 )['data']
                 as Map;
         expect(actual['manifest_label'], claim);
-        // SDK public JSON uses base64 for digest bytes; the typed Rust fixture
-        // serializes the same digest bytes as JSON arrays.
+        // c2pa-rs 0.92+ encodes CBOR byte strings (`hashed_uri.hash`) as
+        // `b64'<base64>'` while typed `[u8; 32]` arrays (`payload_sha256`) stay
+        // JSON integer arrays.
         final expectedPatches =
             jsonDecode(jsonEncode(descriptor['patches'])) as List;
         for (final patch in expectedPatches.cast<Map>()) {
           final encoded = patch['resource'] as Map;
           final uri = encoded['hashed_uri'] as Map;
-          uri['hash'] = base64Encode(
-            Uint8List.fromList((uri['hash'] as List).cast<int>()),
-          );
-          encoded['payload_sha256'] = base64Encode(payloadHash);
+          uri['hash'] =
+              "b64'${base64Encode(Uint8List.fromList((uri['hash'] as List).cast<int>()))}'";
         }
         expect(actual['patches'], expectedPatches);
         final relative =
