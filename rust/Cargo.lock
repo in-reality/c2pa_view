@@ -397,7 +397,7 @@ checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
 [[package]]
 name = "c2pa"
 version = "0.92.10"
-source = "git+https://github.com/in-reality/c2pa-rs?rev=b27db7792bcb830d86be7d21205dbcf9c1868b5d#b27db7792bcb830d86be7d21205dbcf9c1868b5d"
+source = "git+https://github.com/in-reality/c2pa-rs?rev=2a28471c89825b74ce533524ccd93a7b6c2cd08c#2a28471c89825b74ce533524ccd93a7b6c2cd08c"
 dependencies = [
  "asn1-rs",
  "async-generic",
