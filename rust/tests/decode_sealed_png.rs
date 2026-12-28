@@ -49,7 +49,9 @@ fn sealed_png_bytes() -> &'static Vec<u8> {
 #[test]
 fn decode_local_sealed_png_fixture() {
     let bytes = sealed_png_bytes();
-    let reader = c2pa::Reader::from_stream("image/png", Cursor::new(&bytes)).expect("reader");
+    let reader = c2pa::Reader::default()
+        .with_stream("image/png", Cursor::new(&bytes))
+        .expect("reader");
     let json = reader.json();
     assert!(
         json.contains("manifests"),
@@ -69,7 +71,9 @@ fn decode_local_sealed_png_fixture() {
 fn print_validation_status_for_sealed_fixture() {
     let bytes = sealed_png_bytes();
     let mime = "image/png";
-    let reader = c2pa::Reader::from_stream(mime, Cursor::new(&bytes)).expect("reader");
+    let reader = c2pa::Reader::default()
+        .with_stream(mime, Cursor::new(&bytes))
+        .expect("reader");
     let v: serde_json::Value = serde_json::from_str(&reader.json()).unwrap();
 
     let active = v
@@ -98,10 +102,8 @@ fn print_validation_status_for_sealed_fixture() {
     // Without a configured trust list, the SDK test certificate produces only
     // signingCredential.untrusted (or trusted if overridden via SEALED_PNG).
     // Any integrity or signature mismatch must fail the test.
-    const ALLOWED_STATUS_CODES: &[&str] = &[
-        "signingCredential.untrusted",
-        "signingCredential.trusted",
-    ];
+    const ALLOWED_STATUS_CODES: &[&str] =
+        &["signingCredential.untrusted", "signingCredential.trusted"];
     let statuses = v
         .get("validation_status")
         .and_then(|x| x.as_array())
@@ -140,7 +142,9 @@ fn print_validation_status_for_sealed_fixture() {
 #[test]
 fn inspect_assertion_data_shapes_in_sealed_fixture() {
     let bytes = sealed_png_bytes();
-    let reader = c2pa::Reader::from_stream("image/png", Cursor::new(&bytes)).expect("reader");
+    let reader = c2pa::Reader::default()
+        .with_stream("image/png", Cursor::new(&bytes))
+        .expect("reader");
     let v: serde_json::Value = serde_json::from_str(&reader.json()).unwrap();
     let manifests = v
         .get("manifests")
